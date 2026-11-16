@@ -41,6 +41,7 @@ Goal: org-wide shared memory for coding agents. Prototype, local only. Origin: L
 
 - `org` + `repos/<normalized origin remote>` + optional subfolder from repo's `.agent-memory.json` `{ "scopes": [globs] }`, deepest match.
 - No git → `org` only. No remote → `repos/local/<dirname>`.
+- Host `ssh.` prefix stripped (`ssh.bitbucket.org`, `ssh.github.com` alt SSH hosts), so devbox and laptop clones share one scope.
 - A spec's scope = its directory. Session can read only its own scope list (sibling subfolders of same repo are NOT readable).
 
 ## Level rules (converge, hard)

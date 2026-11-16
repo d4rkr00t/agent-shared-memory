@@ -10,10 +10,12 @@ describe('scope resolution', () => {
     const ssh = makeRepo('git@bitbucket.org:atlassian/foo.git');
     const https = makeRepo('https://github.com/acme/bar.git');
     const sshPort = makeRepo('ssh://git@stash.example.com:7999/team/baz.git');
+    const altSsh = makeRepo('ssh://git@ssh.bitbucket.org/atlassian/foo.git');
 
     assert.deepEqual(resolveScope(ssh).scopes, ['org', 'repos/bitbucket.org/atlassian/foo']);
     assert.deepEqual(resolveScope(https).scopes, ['org', 'repos/github.com/acme/bar']);
     assert.deepEqual(resolveScope(sshPort).scopes, ['org', 'repos/stash.example.com/team/baz']);
+    assert.deepEqual(resolveScope(altSsh).scopes, ['org', 'repos/bitbucket.org/atlassian/foo']);
   });
 
   it('should map cwd under configured subfolder glob to deepest subfolder scope', () => {

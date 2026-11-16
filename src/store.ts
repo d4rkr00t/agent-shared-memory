@@ -29,6 +29,7 @@ export function normalizeRemote(url: string): string {
     .replace(/^[a-z+]+:\/\//, '')
     .replace(/^[^@/]+@/, '')
     .replace(/^([^/:]+):(\d+\/)?/, '$1/')
+    .replace(/^ssh\./, '')
     .replace(/\.git$/, '')
     .replace(/\/+$/, '');
 }
