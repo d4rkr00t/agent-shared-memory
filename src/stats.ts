@@ -6,10 +6,12 @@ import { startMessage } from './hooks.ts';
 import { FLAG_DAYS, frontmatter, idle, parseTopics, REMOVE_DAYS, requirements, resolveScope, scopeDirs, storeDir, usageLog } from './store.ts';
 
 type Ref = { scope: string; topic: string; requirement: string };
-type Event = { session: string; event: string; error?: string; pattern?: string; total?: number; hits?: Ref[]; path?: string };
+type Event = { ts: string; session: string; event: string; error?: string; pattern?: string; total?: number; hits?: Ref[]; path?: string };
 
 type Cell = string | number;
 type Color = 'green' | 'yellow' | 'red';
+
+const MISS_DAYS = 14;
 
 const avg = (n: number, d: number) => (d ? (n / d).toFixed(1) : '0');
 const rate = (n: number, d: number, color: (p: number) => Color) => {
@@ -92,6 +94,7 @@ export function stats(dir = storeDir(), cwd = process.cwd(), verbose = false): s
 
   const searches = calls.filter((e) => e.event === 'search' && !e.error);
   const zero = searches.filter((e) => !e.total);
+  const missed = [...counts(zero.filter((e) => Date.now() - Date.parse(e.ts) < MISS_DAYS * 864e5).map((e) => e.pattern!))];
   const totalHits = searches.reduce((n, e) => n + (e.total ?? 0), 0);
 
   const key = (r: Ref) => `${r.scope} / ${r.topic} / ${r.requirement}`;
@@ -135,7 +138,7 @@ ${flagged.map((r) => `  ${key(r)}  idle ${r.idle}/${REMOVE_DAYS}`).join('\n')}
     return `${section('📈', 'USAGE')}
   sessions ${sessions}   active ${active} (${activeRate})   calls ${calls.length}   errors ${errors}
   searches ${searches.length}   zero-hit ${zero.length} (${zeroRate})   avg hits ${avg(totalHits, searches.length)}
-  ${styleText('dim', 'zero-hit patterns')} ${[...counts(zero.map((e) => e.pattern!))].slice(0, 5).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join('   ') || 'none'}
+  ${styleText('dim', `zero-hit patterns (${MISS_DAYS}d)`)} ${missed.slice(0, 5).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join('   ') || 'none'}
 
 ${memories}${flaggedList}
 ${section('📝', 'PROPOSALS')}
@@ -157,7 +160,7 @@ ${table(['tool', 'calls', 'errors'], tools.map((t) => [t, calls.filter((e) => e.
 ${section('🔍', 'SEARCH')}
   searches ${searches.length}   zero-hit ${zero.length} (${zeroRate})   avg hits ${avg(totalHits, searches.length)}
 
-${table(['zero-hit pattern', 'count'], [...counts(zero.map((e) => e.pattern!))].slice(0, 10), 1)}
+${table([`zero-hit pattern (${MISS_DAYS}d)`, 'count'], missed.slice(0, 10), 1)}
 
 ${memories}
 ${table(['spec', 'views'], [...views], 1)}

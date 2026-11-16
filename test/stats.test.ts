@@ -7,7 +7,7 @@ const APP = 'repos/github.com/acme/app';
 
 const proposal = (source: string, archived = '') => `---\nsource: ${source}\nscope: org\ntopic: git\nsessions: s1\nruns: 0\n---\n\nwhy\n${archived}`;
 
-const log = (...events: object[]) => events.map((e) => JSON.stringify({ ts: '2026-10-16T00:00:00.000Z', ...e })).join('\n') + '\n';
+const log = (...events: object[]) => events.map((e) => JSON.stringify({ ts: new Date().toISOString(), ...e })).join('\n') + '\n';
 
 const hit = (scope: string, topic: string, requirement: string) => ({ scope, topic, requirement });
 
@@ -54,6 +54,19 @@ describe('stats', () => {
 
     assert.match(out, /searches 4 {3}zero-hit 2 \(50%\) {3}avg hits 0\.8/);
     assert.match(out, /deploy\|ship\s+2\s+█+\n/);
+  });
+
+  it('should drop zero-hit patterns older than 14 days but keep them in the zero-hit count', () => {
+    const old = new Date(Date.now() - 15 * 864e5).toISOString();
+    const dir = makeStore({ 'usage.jsonl': log({ session: 's1', event: 'search', pattern: 'stale', total: 0, hits: [] }).replace(/"ts":"[^"]+"/, `"ts":"${old}"`) });
+
+    const compact = stats(dir, tmp());
+    const verbose = stats(dir, undefined, true);
+
+    assert.match(compact, /zero-hit 1 \(100%\)/);
+    assert.match(compact, /zero-hit patterns \(14d\) none\n/);
+    assert.match(verbose, /avg hits 0\.0\n\n {2}none\n/);
+    assert.doesNotMatch(verbose, /stale/);
   });
 
   it('should list every topic with requirement, disputed, hit and view counts', () => {
@@ -113,7 +126,7 @@ describe('stats', () => {
   it('should print a compact report by default', () => {
     const out = stats(fixture(), tmp());
 
-    assert.match(out, /USAGE\n {2}sessions 3 {3}active 2 \(67%\) {3}calls 6 {3}errors 1\n {2}searches 4 {3}zero-hit 2 \(50%\) {3}avg hits 0\.8\n {2}zero-hit patterns deploy\|ship ×2\n/);
+    assert.match(out, /USAGE\n {2}sessions 3 {3}active 2 \(67%\) {3}calls 6 {3}errors 1\n {2}searches 4 {3}zero-hit 2 \(50%\) {3}avg hits 0\.8\n {2}zero-hit patterns \(14d\) deploy\|ship ×2\n/);
     assert.match(out, /topic\s+reqs\s+hits\s+views\n\s+org \/ git\s+2\s+2\s+0\n/);
     assert.match(out, /PROPOSALS\n {2}open 1 {3}accepted 1 {3}rejected 1 {3}expired 1\n/);
     assert.match(out, /c1\s+org \/ git\s+session\s+0\n/);
