@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { usageLog } from '../src/store.ts';
 import { makeRepo, makeStore, spec, tmp, topics } from './helpers.ts';
@@ -71,5 +71,25 @@ describe('hooks', () => {
     const { ts, ...event } = JSON.parse(readFileSync(usageLog(store), 'utf8'));
     assert.match(ts, /^\d{4}-\d{2}-\d{2}T/);
     assert.deepEqual(event, { session: 's1', event: 'session', source: 'resume', scopes: ['org', APP] });
+  });
+
+  it('should omit propose and not touch inbox on a read-only store', () => {
+    const store = tmp();
+    writeFileSync(join(store, '.readonly'), '');
+    mkdirSync(join(store, 'org'));
+    writeFileSync(join(store, 'org/_topics.md'), topics(['git', 'Git workflow', 'Covers commits, not CI']));
+    writeFileSync(join(store, 'org/git.md'), spec('git', 'Branch and commit rules'));
+    const repo = makeRepo('git@github.com:acme/app.git');
+    const transcript = join(tmp(), 't.jsonl');
+    writeFileSync(transcript, '{"type":"user"}\n');
+
+    const out = hook('session-start', store, { session_id: 's1', cwd: repo });
+    hook('session-end', store, { session_id: 's1', cwd: repo, transcript_path: transcript });
+
+    assert.match(out, /- git — Branch and commit rules/);
+    assert.match(out, /propose is disabled/);
+    assert.doesNotMatch(out, /propose <</);
+    assert.ok(!existsSync(join(store, 'inbox')));
+    assert.ok(!existsSync(join(store, '.git')));
   });
 });

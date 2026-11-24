@@ -113,7 +113,20 @@ Progress goes to stderr as `[dream]` lines: inbox/miss/open-change counts, each 
 { "devbox": "", "gpu-box": "" }
 ```
 
-Each value is the last pull time, which `pull` updates (`""` = pull everything). Requirements: key-based `ssh <host>` that works without a prompt (`BatchMode=yes`), plus `git`, `find` and `tar` on the remote. The remote needs no plugin. Repo and scope come from the session's cwd on the remote. Pulled sessions only feed dreams: remote sessions don't get the index and can't propose. Stores created before this feature: add `remotes.json` to `.gitignore`.
+Each value is the last pull time, which `pull` updates (`""` = pull everything). Requirements: key-based `ssh <host>` that works without a prompt (`BatchMode=yes`), plus `git`, `find` and `tar` on the remote. The remote needs no plugin. Repo and scope come from the session's cwd on the remote. Pulled sessions only feed dreams; for the read side see `deploy` below. Stores created before this feature: add `remotes.json` to `.gitignore`.
+
+Give devbox sessions a read-only copy of memory (index + `search`/`view`, no `propose`):
+
+```bash
+npm run deploy               # every host in remotes.json
+npm run deploy -- aiyolo1    # named hosts
+```
+
+It rsyncs the committed plugin code to `~/.agent-memory-plugin/` and a snapshot of the store's `HEAD` plus a `.readonly` marker to `~/.agent-memory/` (needs `rsync` on both ends and Node ≥ 24 on the remote). Re-run after dreams to refresh. It refuses a host whose `~/.agent-memory` is a live git store. Register the hook once in the remote's `~/.claude/settings.json` (it no-ops where nothing is deployed):
+
+```json
+"SessionStart": [{ "hooks": [{ "type": "command", "command": "f=\"$HOME/.agent-memory-plugin/src/hooks.ts\"; [ -f \"$f\" ] && node \"$f\" session-start || true" }] }]
+```
 
 Only one dream runs at a time (lock). Run it nightly:
 

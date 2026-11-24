@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { initStore, logUsage, propose, resolveScope, search, storeDir, view } from './store.ts';
+import { initStore, logUsage, propose, readonly, resolveScope, search, storeDir, view } from './store.ts';
 
 const USAGE = `usage:
   agent-memory search <regex> [--scope <scope>] [--topic <topic>]
@@ -12,7 +12,7 @@ const USAGE = `usage:
 type NewTopic = { name: string; purpose: string; boundary: string };
 
 export function tools(cwd: string, dir: string, sessionId: string) {
-  initStore(dir);
+  if (!readonly(dir)) initStore(dir);
   const log = (event: string, data: object) => logUsage(dir, { session: sessionId, event, ...data });
   const { scopes } = resolveScope(cwd);
   return {
@@ -31,6 +31,7 @@ export function tools(cwd: string, dir: string, sessionId: string) {
       return out;
     },
     propose({ scope, topic, delta, why, new_topic }: { scope: string; topic: string; delta: string; why: string; new_topic?: NewTopic }) {
+      if (readonly(dir)) throw new Error('read-only store: propose is disabled on this machine');
       const id = propose(dir, scopes, { scope, topic, delta, why, newTopic: new_topic, sessionId });
       log('propose', { scope, topic, id });
       return `Proposed changes/${id}. It will be considered in the next dream run.`;

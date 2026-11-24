@@ -12,6 +12,9 @@ export const TOPIC_RULE = `TOPIC STRUCTURE IS EXTREMELY IMPORTANT. Every memory 
 
 export const storeDir = () => process.env.AGENT_MEMORY_DIR ?? join(homedir(), '.agent-memory');
 
+// deployed devbox snapshot (src/deploy.ts): no git, no proposals, transcripts come back via pull
+export const readonly = (dir: string) => existsSync(join(dir, '.readonly'));
+
 export function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }

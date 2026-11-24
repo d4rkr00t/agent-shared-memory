@@ -20,6 +20,7 @@ Goal: org-wide shared memory for coding agents. Prototype, local only. Origin: L
 | `src/hooks.ts` | `session-start` (inject index, log `session` event), `session-end` (copy transcript to `inbox/`) |
 | `src/dream.ts` | dream CLI: unused cleanup, condense, 3 passes, archive, expire, merge |
 | `src/pull.ts` | `npm run pull`: copy new transcripts from SSH devboxes in `remotes.json` into `inbox/` |
+| `src/deploy.ts` | `npm run deploy [-- <host>...]`: rsync plugin code + read-only store snapshot to SSH devboxes |
 | `src/stats.ts` | `npm run stats`: aggregates `usage.jsonl` + `changes/`; compact by default, `--verbose` for the full report |
 | `src/prompts.ts` | PROPOSE / CONVERGE / VERIFY prompts, `{{VAR}}` placeholders via `fill` |
 | `.claude-plugin/`, `.codex-plugin/`, `hooks/hooks.json` | Claude Code + Codex plugin manifests, shared hooks (no MCP), local marketplace |
@@ -74,7 +75,7 @@ Goal: org-wide shared memory for coding agents. Prototype, local only. Origin: L
 
 ## Remote pull
 
-- Scope: the user's own SSH devboxes. Extraction only: remote sessions get no index and can't propose, and the remote needs no plugin (ssh + git + find + tar only).
+- Scope: the user's own SSH devboxes. Pull itself needs no plugin on the remote (ssh + git + find + tar only). The read side is `deploy` (below).
 - `<store>/remotes.json` = `{ "<ssh host>": "<watermark>" }`, gitignored. A new host starts with `""` (pulls everything).
 - Separate command `npm run pull`, not part of dream. It takes the `dream` lock (no wait) and prints `locked: a dream is running` if a dream holds it, because a pull running mid-dream would rewrite inbox files that dream then moves to `processed/`, and their new lines would be lost. Cron: `pull; dream`.
 - Per host: `ssh -o BatchMode=yes` lists `~/.claude/projects/*/*.jsonl` (`-maxdepth 2`, no subagent files) newer than the watermark, then `tar`s them over. Long-open sessions get pulled too (no SessionEnd needed).
@@ -82,6 +83,13 @@ Goal: org-wide shared memory for coding agents. Prototype, local only. Origin: L
 - `repo`/`scopes`/`user` are resolved on the remote, one ssh call per host (`RESOLVE` script: realpath, git root, origin, `.agent-memory.json`, email), then fed to the pure `scopeOf` shared with `resolveScope`. Meta adds `host`.
 - Growing sessions get re-pulled whole. Meta `offset` = line count of `inbox/processed/<id>.jsonl` (or the existing unprocessed meta's offset), and `condense` skips those lines.
 - No `remotes.json` or no hosts in it logs `[pull] no hosts in <path>`. A host success logs `[pull] <host>: <n> sessions` (n = transcripts with a `cwd` written to `inbox/`). A host failure logs `[pull] <host> failed: …`, keeps its watermark and doesn't stop the other hosts. `AGENT_MEMORY_SSH` overrides the binary (tests use a fake that runs the command locally with a fake `HOME`).
+
+## Remote deploy (read-only)
+
+- `npm run deploy [-- <host>...]`, hosts default to `remotes.json` keys. Manual, re-run after dreams (user, 2026-11-24).
+- Stages `git archive HEAD` of this repo (committed code only) and of the store (no `.git`, no inbox/usage), adds `<store>/.readonly`, then per host `rsync -a --delete` to `~/.agent-memory-plugin/` and `~/.agent-memory/` (remote `usage.jsonl` kept). A host failure logs `[deploy] <host> failed: …`, exit 1, other hosts continue. Refuses a host whose `~/.agent-memory/.git` exists (`--delete` would wipe a live store).
+- `.readonly` (`readonly()` in `src/store.ts`): hooks and CLI skip `initStore`, SessionStart message drops the propose section, `propose` throws, SessionEnd no-ops (transcripts return via `pull`).
+- Hook registration is not done by deploy: the remote `~/.claude/settings.json` is a symlink into the user's dotfiles, so the user adds a guarded `SessionStart` command hook there (README). Claude only, no Codex.
 
 ## Non-obvious facts
 
@@ -135,6 +143,6 @@ Two real sessions in `acme/app1` + `acme/app2` → dream merged `org/gotchas.md`
 - Ranked search (FTS5) → grep misses/floods on real store; embeddings after.
 - Per-session proposer fan-out → inbox outgrows one context.
 - Auth, remote store, transcript redaction → leaving localhost. Remote pull copies raw transcripts too.
-- Remote read side (index, propose on devboxes), teammates' machines, cloud sessions → remote sessions need memory, or need sharing beyond one user.
+- Propose on devboxes, teammates' machines, cloud sessions → sharing beyond one user's machine.
 - Transcript dedupe on resumed sessions; lock pid-reuse guard (see `ponytail:` comments).
 - Local transcripts only reach `inbox/` on `SessionEnd`, so long-open local desktop sessions never feed dreams. Fix = `pull` with no ssh prefix on local `~/.claude/projects/`.

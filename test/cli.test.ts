@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { makeRepo, makeStore, spec, topics } from './helpers.ts';
+import { makeRepo, makeStore, spec, tmp, topics } from './helpers.ts';
+import { writeFile } from '../src/store.ts';
 
 const APP = 'repos/github.com/acme/app';
 const CLI = resolve('src/cli.ts');
@@ -60,5 +61,22 @@ describe('cli', () => {
       () => cli(store, repo, ['propose'], JSON.stringify({ scope: APP, topic: 'nope', delta: 'x', why: 'y' })),
       (e: { status: number; stderr: string }) => e.status === 1 && /not registered/.test(e.stderr),
     );
+  });
+
+  it('should search and view but reject propose on a read-only store', () => {
+    const store = tmp();
+    writeFile(join(store, '.readonly'), '');
+    writeFile(join(store, `${APP}/_topics.md`), topics(['testing', 'How tests run', 'Covers runner, not CI']));
+    writeFile(join(store, `${APP}/testing.md`), spec('testing', 'Tests', ['Runner', 'Tests SHALL run with npm test.']));
+    const repo = makeRepo('git@github.com:acme/app.git');
+
+    assert.match(cli(store, repo, ['search', 'npm test']), /1 match\(es\)/);
+    assert.match(cli(store, repo, ['view', `${APP}/testing.md`]), /npm test/);
+    const delta = '## ADDED Requirements\n### Requirement: Watch\nTests SHOULD use --watch locally.';
+    assert.throws(
+      () => cli(store, repo, ['propose'], JSON.stringify({ scope: APP, topic: 'testing', delta, why: 'seen' })),
+      (e: { status: number; stderr: string }) => e.status === 1 && /read-only store/.test(e.stderr),
+    );
+    assert.ok(!existsSync(join(store, '.git')));
   });
 });

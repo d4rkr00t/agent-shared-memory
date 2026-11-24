@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { git, index, initStore, logUsage, resolveScope, storeDir, writeFile } from './store.ts';
+import { git, index, initStore, logUsage, readonly, resolveScope, storeDir, writeFile } from './store.ts';
 
 type HookInput = { session_id: string; transcript_path?: string; cwd: string; source?: string };
 
@@ -14,7 +14,8 @@ function sessionStart(input: HookInput, dir: string): string {
 
 export function startMessage(dir: string, scopes: string[]): string {
   const cli = `sh "${join(import.meta.dirname, '../bin/agent-memory')}"`;
-  return `# Shared agent memory
+  const ro = readonly(dir);
+  const head = `# Shared agent memory
 
 Other agents already hit failures in this repo and org and recorded the fixes here. Use them instead of rediscovering.
 
@@ -30,7 +31,9 @@ ${index(dir, scopes)}
 Use only this CLI, via Bash from the session cwd (no MCP tools):
 - Search: \`${cli} search "<regex>" [--scope <scope>] [--topic <topic>]\` — case-insensitive, max 20 hits. No hits → widen with alternation, e.g. "deploy|release|ship".
 - View: \`${cli} view\` lists registries, specs and open changes; \`${cli} view <path>\` reads one, e.g. "org/_topics.md".
-- Hits marked ⚠ DISPUTED: verify before relying, report the outcome via propose.
+- Hits marked ⚠ DISPUTED: verify before relying${ro ? '.' : ', report the outcome via propose.'}`;
+  if (ro) return `${head}\n\nRead-only copy: propose is disabled on this machine.`;
+  return `${head}
 
 Record only what this session learned from a failure or a user correction, never what repo docs say:
   \`\`\`
@@ -69,9 +72,10 @@ function sessionEnd(input: HookInput, dir: string): void {
 
 if (import.meta.main && !process.env.AGENT_MEMORY_DREAM) {
   const input: HookInput = JSON.parse(readFileSync(0, 'utf8'));
-  const dir = initStore(storeDir());
-  writeFile(join(dir, 'inbox', '.keep'), '');
+  const ro = readonly(storeDir());
+  const dir = ro ? storeDir() : initStore(storeDir());
+  if (!ro) writeFile(join(dir, 'inbox', '.keep'), '');
   if (process.argv[2] === 'session-start') process.stdout.write(sessionStart(input, dir));
-  else if (process.argv[2] === 'session-end') sessionEnd(input, dir);
+  else if (process.argv[2] === 'session-end') ro || sessionEnd(input, dir);
   else throw new Error(`unknown hook: ${process.argv[2]}`);
 }
