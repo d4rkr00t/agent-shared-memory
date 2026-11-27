@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { condense, dream } from '../src/dream.ts';
 import { commit, git, writeFile } from '../src/store.ts';
@@ -155,6 +155,16 @@ if (s1.includes('already dreamed') || !s1.includes('USER: new turn') || !s1.incl
     assert.match(readFileSync(join(store, 'changes/archive/c-1/proposal.md'), 'utf8'), /Archived: accepted in dream/);
     assert.equal(git(store, 'status', '--porcelain'), '');
     assert.equal(git(store, 'branch', '--list', 'dream/*'), '');
+  });
+
+  it('should archive change under a suffixed id when archive already holds that id', () => {
+    const store = makeStore({ 'changes/c-1/proposal.md': PROPOSAL(), 'changes/archive/c-1/proposal.md': 'old\n' });
+    fakeClaude({ converge: ACCEPT_TESTING, verify: `console.log('APPROVE');` });
+
+    assert.deepEqual(dream(store), { status: 'merged' });
+    assert.equal(readFileSync(join(store, 'changes/archive/c-1/proposal.md'), 'utf8'), 'old\n');
+    const moved = readdirSync(join(store, 'changes/archive')).find((d) => /^c-1-[0-9a-f]{6}$/.test(d))!;
+    assert.match(readFileSync(join(store, 'changes/archive', moved, 'proposal.md'), 'utf8'), /Archived: accepted in dream/);
   });
 
   it('should leave specs untouched and keep changes pending on verify reject', () => {

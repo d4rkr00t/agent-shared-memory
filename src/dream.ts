@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkTopics, commit, frontmatter, git, idle, initStore, REMOVE_DAYS, storeDir, usageLog, withLock, writeFile } from './store.ts';
@@ -98,7 +99,8 @@ function removeEmptySpecs(dir: string): void {
 function archive(dir: string, id: string, note: string): void {
   appendFileSync(join(dir, 'changes', id, 'proposal.md'), `\nArchived: ${note}\n`);
   mkdirSync(join(dir, 'changes/archive'), { recursive: true });
-  renameSync(join(dir, 'changes', id), join(dir, 'changes/archive', id));
+  const dest = join(dir, 'changes/archive', id);
+  renameSync(join(dir, 'changes', id), existsSync(dest) ? `${dest}-${randomBytes(3).toString('hex')}` : dest);
 }
 
 function applyDecisions(tree: string, report: string, ts: string): boolean {
