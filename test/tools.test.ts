@@ -36,7 +36,7 @@ describe('memory tools', () => {
         'testing',
         'App test rules',
         ['Runner', 'Tests SHALL run with `npm test`.'],
-        ['Snapshots', 'Snapshot tests SHOULD be avoided.\nStatus: disputed\nDisputed-by: sess-9'],
+        ['Snapshots', 'Snapshot tests SHOULD be avoided.\nEvidence: sess-7\nStatus: disputed\nDisputed-by: sess-9'],
       ),
       [`${OTHER}/_topics.md`]: topics(['testing', 'Other tests', 'Covers tests']),
       [`${OTHER}/testing.md`]: spec('testing', 'Other', ['Runner', 'Tests SHALL run with `make test`.']),
@@ -82,6 +82,14 @@ describe('memory tools', () => {
 
     assert.match(r.text, /⚠ DISPUTED \[.*\]\n### Requirement: Snapshots/);
     assert.match(r.text, /\n\[.*\]\n### Requirement: Runner/);
+  });
+
+  it('should print hits without Evidence and Disputed-by lines, view keeps them', async () => {
+    const r = await call('search', { pattern: 'snapshot' });
+
+    assert.match(r.text, /Snapshot tests SHOULD be avoided\.\nStatus: disputed$/);
+    assert.doesNotMatch(r.text, /Disputed-by|Evidence/);
+    assert.match((await call('view', { path: `${APP}/testing.md` })).text, /Disputed-by: sess-9/);
   });
 
   it('should commit proposal as new change dir on main', async () => {

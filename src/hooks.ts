@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
-import { git, index, initStore, logUsage, readonly, resolveScope, storeDir, writeFile } from './store.ts';
+import { git, index, initStore, logUsage, readonly, requirements, resolveScope, storeDir, writeFile } from './store.ts';
 
 type HookInput = { session_id: string; transcript_path?: string; cwd: string; source?: string };
 
@@ -10,6 +10,18 @@ function sessionStart(input: HookInput, dir: string): string {
   const { scopes } = resolveScope(input.cwd);
   logUsage(dir, { session: input.session_id, event: 'session', source: input.source, scopes });
   return startMessage(dir, scopes);
+}
+
+// Rules that keep recurring are ones no search trigger fires for, so the start message carries their names.
+function topRules(dir: string, scopes: string[]): string {
+  const top = requirements(dir, scopes)
+    .filter((r) => !r.disputed)
+    .map((r) => ({ name: r.requirement, n: r.text.match(/^Evidence:(.*)$/m)?.[1].split(',').length ?? 0 }))
+    .filter((r) => r.n >= 3)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 5);
+  if (!top.length) return '';
+  return `\nRules agents here broke most often. Follow them without searching (details: search the name):\n${top.map((r) => `- ${r.name}`).join('\n')}\n`;
 }
 
 export function startMessage(dir: string, scopes: string[]): string {
@@ -24,7 +36,7 @@ You MUST search shared memory:
 2. Before git push, deploy or release, e.g. \`${cli} search "push|deploy|release"\`.
 3. After any failed command, before retrying or working around it: search the error text or tool name.
 4. When a topic below looks related: \`${cli} view <scope>/<topic>.md\` before starting.
-
+${topRules(dir, scopes)}
 Topics (scope → topic — keywords):
 ${index(dir, scopes)}
 
@@ -43,8 +55,8 @@ Record only what this session learned from a failure or a user correction, never
   \`\`\`
 - scope: deepest scope where observed.
 - topic: pick from the scope's _topics.md by Boundary. None fits → add "new_topic": {"name": "<topic>", "purpose": "...", "boundary": "covers X, not Y"}. Never a near-miss topic.
-- One rule per "### Requirement" block.
-- ADDED: new rule. MODIFIED: rule was wrong, or unchanged text to confirm it worked. REMOVED: rule was wrong; say why.
+- One rule per "### Requirement" block, 50 words at most. A hit already covers it → do not propose again.
+- ADDED: new rule. MODIFIED: rule was wrong (new text), or unchanged text to confirm a ⚠ DISPUTED hit worked. REMOVED: rule was wrong; say why.
 - Personal preferences (tone, format, how you work with this user) → Claude Code built-in memory, not here.`;
 }
 

@@ -22,7 +22,7 @@ export function tools(cwd: string, dir: string, sessionId: string) {
       const { total, hits } = search(dir, scopes, pattern, { scope, topic });
       log('search', { pattern, scope, topic, total, hits: hits.map(({ scope, topic, requirement }) => ({ scope, topic, requirement })) });
       if (!total) return `No matches for /${pattern}/i. Reword or widen the pattern.`;
-      const body = hits.map((h) => `${h.disputed ? '⚠ DISPUTED ' : ''}[${h.scope} / ${h.topic}]\n${h.text}`).join('\n\n');
+      const body = hits.map((h) => `${h.disputed ? '⚠ DISPUTED ' : ''}[${h.scope} / ${h.topic}]\n${h.text.replace(/^(Evidence|Disputed-by):.*\n?/gm, '').trim()}`).join('\n\n');
       return `${total} match(es)${total > hits.length ? `, showing first ${hits.length}; narrow with scope/topic` : ''}.\n\n${body}`;
     },
     view({ path }: { path?: string }) {

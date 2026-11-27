@@ -14,20 +14,24 @@ ${TOPIC_RULE}
   ## <kebab-case-name>
   Purpose: <short phrase>
   Boundary: Covers <X>, not <Y> (see <other-topic>).
+- Boundary is one sentence that names areas. Never list individual requirements, commands or error strings in it.
 - Topics in one scope must not overlap. Two topics that cover the same ground are a defect.
-- Prefer a few broad, well-bounded topics (testing, build, deploy, git, code-style, architecture, gotchas) over many tiny ones. Never create a topic for a single requirement unless no boundary can fit it.
+- Prefer a few well-bounded topics (testing, build, deploy, git, code-style, architecture, gotchas) over many tiny ones. Never create a topic for a single requirement unless no boundary can fit it.
+- A topic with more than 10 requirements is a grab-bag: split it along its seams (e.g. shell quirks vs sandbox limits) so each part has a one-sentence Boundary.
 - Before adding anything, read the scope's _topics.md and pick the topic by its Boundary line, not by its name.`;
 
 const QUALITY = `## Memory quality (hard; a bad memory misleads every future agent)
 A requirement is one rule an agent can act on at a decision point:
 - Atomic: one rule per "### Requirement" block. Split bundled facts into separate blocks.
 - Shape: "When <trigger>, <who> SHALL|SHOULD <concrete action: command, path, name>; otherwise <observed consequence>."
+- Short: 50 words at most. One action: the fix that worked (one alternative at most). One consequence with one error signature of at most 80 characters. No lists of what else was tried, no anecdotes about one run.
+- One rule per cause in a scope chain: a session reads its own scope and every shallower one (subfolder, repo root, org/). If a requirement anywhere in that chain already gives the same fix for the same cause, never add a second one. Its trigger already covers the new case → write nothing. It does not → MODIFIED: widen its trigger and add the session ids to its Evidence.
 - SHALL only when breaking the rule was observed to fail (error, broken build, failed CI). SHOULD for conventions.
 - Name: short imperative phrase, stable, unique in its scope. It is the identity for MODIFIED/REMOVED and usage stats.
 - Grounded: every clause traces to a quoted transcript line. Drop clauses no session shows, even if you believe them.
 - Evidence strength: user correction > TOOL ERROR (or a doom loop) followed by a different command that worked > anything else. The assistant's own claims, plans or summaries are not evidence.
 - Shared, not personal: rules about the repo, tooling, CI or environment can be shared. Rules about how the agent talks, formats, plans or works with a user (tone, verbosity, workflow habits) are personal preferences: REJECT them, they belong in that user's built-in memory.
-- Never store: secrets, credentials, tokens, personal data, one-off task details, transient failures (network, flaky runs), typos, machine-specific paths (write ~ instead of /Users/<name>), anything obvious from reading the code, anything from the repo's CLAUDE.md or AGENTS.md (already loaded in every session). Other repo docs only when a transcript shows an agent missed them; then point to the doc path instead of copying it.
+- Never store: secrets, credentials, tokens, personal data, anything about a file, script, document or page the session itself created (temp files, scratch scripts, one-off reports), an error whose own text states the fix when the next call applied it and succeeded, transient failures (network, flaky runs), typos, machine-specific paths (write ~ instead of /Users/<name>), anything obvious from reading the code, anything from the repo's CLAUDE.md or AGENTS.md (already loaded in every session). Do not guess whether a rule will be needed again: rules about tools, commands, files that already existed in the repo and the environment are eligible from one session (see Level rules); unused ones are removed automatically. Other repo docs only when a transcript shows an agent missed them; then point to the doc path instead of copying it.
 
 Good:
 ### Requirement: Run npm test with the Bash sandbox off
@@ -36,13 +40,17 @@ Evidence: s1, s2
 
 Bad (bundles four facts, no trigger, last clause seen in no session):
 ### Requirement: Plugin notes
-Plugins install by zip, need bin/ and src/, /plugin dialogs fail in the desktop app, and git fails under /System/Cryptexes.`;
+Plugins install by zip, need bin/ and src/, /plugin dialogs fail in the desktop app, and git fails under /System/Cryptexes.
+
+Bad (the error states the fix, the next call succeeded; nothing to remember):
+### Requirement: Pass --repo to PR queries
+TOOL ERROR: "Could not determine repository. Retry with --repo workspace/repo"`;
 
 const SPEC = `## Spec format
 <scope>/<topic>.md:
 ---
 topic: <topic, must equal the file name>
-description: <a few generic keywords for when to search, e.g. "git push, ssh, sandbox"; no error strings, not over-specific; shown in every session's index>
+description: <at most 8 generic keywords and 120 characters, for when to search, e.g. "git push, ssh, sandbox"; no error strings, not over-specific; shown in every session's index, cut off after 120 characters>
 updated: <YYYY-MM-DD>
 ---
 
@@ -83,7 +91,7 @@ A contradiction is a session that followed an existing requirement and it failed
 
 const MISSES = `## Search misses (changes with "source: misses")
 Agents search specs with a case-insensitive regex over requirement text. A zero-hit search for something a requirement already covers means the memory exists but cannot be found.
-- Allowed: rename, split or merge topics; rewrite Purpose, Boundary and spec "description"; move a requirement to the topic whose Boundary fits (REMOVED in the old spec + ADDED in the new); add the missed search terms as one line "Search terms: <term>, <term>" after the statement.
+- Allowed: rename, split or merge topics; rewrite Purpose, Boundary and spec "description" (within its 120-character cap; missed terms go on the requirement's "Search terms:" line, not into the description); move a requirement to the topic whose Boundary fits (REMOVED in the old spec + ADDED in the new); add the missed search terms as one line "Search terms: <term>, <term>" after the statement.
 - Never change what a rule tells agents to do: leave its statement as it is, never weave search terms into it. Never change its Evidence line. The miss session ids go in the proposal only.
 - Level rules do not apply: no new knowledge, the requirement stays at its scope.
 - ACCEPT only with misses from 2 or more distinct sessions; 1 session → PENDING.
@@ -97,7 +105,7 @@ You are pass 1 (PROPOSE) of a memory consolidation ("dreaming") pipeline for cod
 ${LAYOUT}
 
 Input: condensed transcripts of recent agent sessions in {{SESSIONS}}/*.md. Each starts with the session id, user (hashed), repo and scope it ran in. Lines are USER:, ASSISTANT:, TOOL <name>:, TOOL ERROR:. Successful tool output is omitted: a call that succeeded shows as a TOOL line with no TOOL ERROR after it.
-Before writing anything, read _topics.md and every spec of each scope these sessions ran in, and the open changes in changes/.
+Before writing anything, read _topics.md and every spec of each scope these sessions ran in and of every shallower scope (the repo root and org/), and the open changes in changes/.
 
 Task: read ALL transcripts together and find knowledge that future agents need and do not have yet. Look for patterns ACROSS sessions first. Signals, strongest first:
 - user corrections ("no, use X", "don't do Y")
@@ -173,8 +181,8 @@ ${SPEC}
 ## Applying a change
 - Overlapping changes: decide them together and write the merged result once.
 - ADDED → add the requirement to <level scope>/<topic>.md (create the spec + registry entry if needed). MODIFIED → replace the block. REMOVED → delete the block.
-- Merge Evidence ids, set "updated: {{DATE}}", keep "description" accurate.
-- If an equivalent requirement exists already, add the evidence ids to it instead of duplicating.
+- Merge Evidence ids, set "updated: {{DATE}}", keep "description" accurate and within its cap; shorten an over-long description or Boundary of any spec you change.
+- If an equivalent requirement exists already in the scope chain (same cause, same fix), apply "One rule per cause" instead of duplicating.
 - Rewrite accepted requirements to meet Memory quality; drop clauses the quoted evidence does not show.
 - REJECT a confirmation of a requirement that is not disputed (MODIFIED with unchanged text and only new Evidence ids): it changes nothing.
 - REJECT changes that are wrong, personal preferences, or fail Memory quality and cannot be fixed by rewriting.
@@ -204,7 +212,7 @@ ${TOPICS}
 - Reject: a spec without a registry entry, content outside its topic's Boundary, two overlapping topics in one scope, near-miss placement.
 
 ${QUALITY}
-- Reject: any requirement that fails Memory quality.
+- Reject: any changed requirement that fails Memory quality, including one that repeats the cause and fix of a requirement in its scope chain.
 ${NO_REPO}
 
 ${LEVELS}

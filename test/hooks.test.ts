@@ -42,6 +42,27 @@ describe('hooks', () => {
     assert.match(out, /Personal preferences .* built-in memory/);
   });
 
+  it('should list the 5 undisputed rules with most evidence sessions (3+) by name', () => {
+    const ev = (n: number) => `Evidence: ${Array.from({ length: n }, (_, i) => `s${i}`).join(', ')}`;
+    const store = makeStore({
+      'org/_topics.md': topics(['env', 'Environment', 'Covers shell, not git']),
+      'org/env.md': spec(
+        'env',
+        'k'.repeat(130),
+        ['Two sessions', `Rule.\n${ev(2)}`],
+        ['Disputed nine', `Rule.\n${ev(9)}\nStatus: disputed\nDisputed-by: s99`],
+        ...[3, 4, 5, 6, 7, 8].map((n) => [`Rule ${n}`, `Rule.\n${ev(n)}`] as [string, string]),
+      ),
+    });
+
+    const out = hook('session-start', store, { session_id: 's1', cwd: makeRepo('git@github.com:acme/app.git') });
+
+    assert.match(out, /broke most often.*\n- Rule 8\n- Rule 7\n- Rule 6\n- Rule 5\n- Rule 4\n\n/);
+    assert.doesNotMatch(out, /- (Rule 3|Two sessions|Disputed nine)/);
+    assert.match(out, new RegExp(`- env — k{120}…\\n`));
+    assert.match(out, /unchanged text to confirm a ⚠ DISPUTED hit worked/);
+  });
+
   it('should copy transcript + meta into inbox/ on session end', () => {
     const store = makeStore();
     const repo = makeRepo('git@github.com:acme/app.git');

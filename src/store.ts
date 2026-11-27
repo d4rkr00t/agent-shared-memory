@@ -156,6 +156,8 @@ function specFiles(dir: string, scope: string): string[] {
     .sort();
 }
 
+const clip = (s: string) => (s.length > 120 ? s.slice(0, 120) + '…' : s);
+
 export function index(dir: string, scopes: string[]): string {
   const out: string[] = [];
   for (const scope of scopes) {
@@ -163,7 +165,7 @@ export function index(dir: string, scopes: string[]): string {
     out.push(`## ${scope}`);
     if (!topics.length) out.push('(no topics yet)');
     for (const t of topics) {
-      out.push(`- ${t.name} — ${frontmatter(read(join(dir, scope, `${t.name}.md`))).description || t.purpose}`);
+      out.push(`- ${t.name} — ${clip(frontmatter(read(join(dir, scope, `${t.name}.md`))).description || t.purpose)}`);
     }
   }
   return out.join('\n');
