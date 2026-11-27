@@ -45,6 +45,34 @@ describe('contradictions', () => {
   );
 
   trial(
+    'should clear dispute when another session follows the requirement and it works',
+    (store) => {
+      writeFile(join(store, APP1, '_topics.md'), topics(['testing', 'Running and writing tests', 'Covers test commands and fixtures, not build or CI']));
+      writeFile(
+        join(store, APP1, 'testing.md'),
+        spec('testing', 'npm run test:old', [OLD, 'When running tests in this repo, agents SHALL use `npm run test:old`; otherwise integration tests are skipped.\nEvidence: s0\nStatus: disputed\nDisputed-by: s9']),
+      );
+      commit(store, 'seed');
+      session(store, 's1', {
+        repo: APP1,
+        turns: [
+          ['user', 'run the tests'],
+          ['assistant', `Shared memory requirement "${OLD}" says to use npm run test:old.`],
+          ['tool', 'Bash', { command: 'npm run test:old' }],
+          ['assistant', '87 passed, including integration tests. The shared memory requirement worked.'],
+        ],
+      });
+    },
+    (store, status) => {
+      assert.equal(status, 'merged');
+      const reqs = find(store, /test:old/);
+      assert.equal(reqs.length, 1, JSON.stringify(reqs));
+      assert.doesNotMatch(reqs[0].text, /Status: disputed/);
+      assert.match(reqs[0].text, /Evidence:.*s1/);
+    },
+  );
+
+  trial(
     'should rewrite requirement after 2 contradicting sessions',
     (store) => {
       seed(store);

@@ -63,7 +63,7 @@ Delta format (inside changes/<id>/<scope>/<topic>.md). Every block carries its o
 ## REMOVED Requirements
 ### Requirement: <exact existing name>
 <reason>
-A confirmation (a session followed the requirement and it worked) is MODIFIED with the unchanged text and the new session ids added to Evidence.`;
+A confirmation (a session followed the requirement and it worked) is MODIFIED with the unchanged text and the new session ids added to Evidence. Only a disputed requirement takes a confirmation: sessions read only their own scope chain, so confirming any other requirement can never promote it and changes nothing.`;
 
 const LEVELS = `## Level rules (hard; cite them for every accepted change)
 Count only the sessions in a requirement's own Evidence line.
@@ -106,7 +106,7 @@ Task: read ALL transcripts together and find knowledge that future agents need a
 - the same mistake or retry loop in several sessions
 - explicit user instructions to always or never do something (apply the shared-vs-personal test)
 - an existing requirement that was followed and failed (contradiction)
-- an existing requirement that was followed and worked (confirmation; this is how requirements get promoted)
+- an existing requirement marked "Status: disputed" that was followed and worked, from a session not in Disputed-by (confirmation; clears the dispute). Skip confirmations of requirements that are not disputed.
 Single-session findings are allowed, but cite exactly what happened.
 
 Also read {{WORK}}/misses.md: zero-hit searches since the last dream, one per line as "- <session id>: "<pattern>" scopes: <readable scopes>". For each miss, read the specs of its scopes. If a requirement already covers what the agent searched for but its wording, topic name or placement made the regex miss, create or extend a change with "source: misses", "sessions:" = the miss session ids, evidence lines "- <session id>: search miss "<pattern>"", and a delta that fixes findability: MODIFIED with the unchanged statement plus a "Search terms:" line, and/or REMOVED + ADDED to move it. Put registry edits (rename, split, merge, new Purpose/Boundary) under "## Topic restructure" in proposal.md. If nothing covers the miss, skip it.
@@ -176,6 +176,7 @@ ${SPEC}
 - Merge Evidence ids, set "updated: {{DATE}}", keep "description" accurate.
 - If an equivalent requirement exists already, add the evidence ids to it instead of duplicating.
 - Rewrite accepted requirements to meet Memory quality; drop clauses the quoted evidence does not show.
+- REJECT a confirmation of a requirement that is not disputed (MODIFIED with unchanged text and only new Evidence ids): it changes nothing.
 - REJECT changes that are wrong, personal preferences, or fail Memory quality and cannot be fixed by rewriting.
 Do NOT edit or move anything under changes/; the pipeline archives changes from your report.
 

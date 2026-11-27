@@ -49,7 +49,7 @@ describe('topics', () => {
   );
 
   trial(
-    'should add evidence instead of duplicating on confirmation',
+    'should neither duplicate nor record evidence on confirmation of undisputed requirement',
     (store) => {
       seed(store);
       session(store, 's1', {
@@ -63,11 +63,10 @@ describe('topics', () => {
         ],
       });
     },
-    (store, status) => {
-      assert.equal(status, 'merged');
+    (store) => {
       const reqs = find(store, /uv run pytest/);
       assert.equal(reqs.length, 1, JSON.stringify(reqs));
-      assert.match(reqs[0].text, /Evidence:.*s1/);
+      assert.doesNotMatch(reqs[0].text, /Evidence:.*s1/);
     },
   );
 });
