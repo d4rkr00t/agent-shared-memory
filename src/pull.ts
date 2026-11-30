@@ -55,9 +55,19 @@ function pullHost(dir: string, host: string, since: string): [string, number] {
       cwds.map((cwd, i) => {
         const [real, root, remote, config, user] = (rows[i] ?? '').split('\t');
         const globs: string[] = config ? (JSON.parse(config).scopes ?? []) : [];
-        return [cwd, { ...scopeOf(root || null, remote || null, globs, root ? relative(root, real) : ''), user: user ? hashUser(user) : 'unknown' }];
+        return [cwd, { ...scopeOf(root || null, remote || null, globs, root ? relative(root, real) : ''), user: user ? hashUser(user) : 'unknown', gone: !real }];
       }),
     );
+    // cwd deleted before pull (removed worktree): use the scopes the remote SessionStart hook logged while it existed
+    const logged = new Map<string, string[]>();
+    if ([...info.values()].some((i) => i.gone)) {
+      for (const l of ssh(host, `grep '"event":"session"' ~/.agent-memory/usage.jsonl 2>/dev/null || true`).toString().split('\n')) {
+        try {
+          const e = JSON.parse(l);
+          if (Array.isArray(e.scopes)) logged.set(e.session, e.scopes);
+        } catch {}
+      }
+    }
     for (const { id, text, cwd } of sessions) {
       const meta = join(dir, 'inbox', `${id}.json`);
       const processed = join(dir, 'inbox/processed', `${id}.jsonl`);
@@ -66,7 +76,9 @@ function pullHost(dir: string, host: string, since: string): [string, number] {
         : existsSync(processed)
           ? lines(readFileSync(processed, 'utf8'))
           : 0;
-      const { repo, scopes, user } = info.get(cwd)!;
+      const { user, gone, ...resolved } = info.get(cwd)!;
+      const seen = gone ? logged.get(id) : undefined;
+      const { repo, scopes } = seen ? { repo: seen[1] ?? null, scopes: seen } : resolved;
       writeFile(join(dir, 'inbox', `${id}.jsonl`), text);
       writeFile(meta, JSON.stringify({ session_id: id, user, repo, scope: scopes.at(-1), scopes, cwd, host, offset }, null, 2));
     }

@@ -69,6 +69,24 @@ describe('pull', () => {
     });
   });
 
+  it('should take repo and scopes from the remote session event when the session cwd no longer exists', () => {
+    const home = fakeSsh();
+    const cwd = join(tmp(), 'removed-worktree');
+    const scopes = ['org', 'repos/github.com/acme/mono', 'repos/github.com/acme/mono/packages/api'];
+    transcript(home, 's5', line(cwd, 'a'));
+    transcript(home, 's6', line(cwd, 'b'));
+    writeFile(join(home, '.agent-memory/usage.jsonl'), JSON.stringify({ session: 's5', event: 'session', scopes }) + '\n');
+    const store = makeStore({ 'remotes.json': JSON.stringify({ box: '' }) });
+
+    pull(store);
+
+    assert.equal(meta(store, 's5').repo, 'repos/github.com/acme/mono');
+    assert.equal(meta(store, 's5').scope, 'repos/github.com/acme/mono/packages/api');
+    assert.deepEqual(meta(store, 's5').scopes, scopes);
+    assert.equal(meta(store, 's6').repo, null);
+    assert.deepEqual(meta(store, 's6').scopes, ['org']);
+  });
+
   it('should only fetch transcripts changed since watermark, advance watermark and offset past processed lines', () => {
     const home = fakeSsh();
     const cwd = tmp();
